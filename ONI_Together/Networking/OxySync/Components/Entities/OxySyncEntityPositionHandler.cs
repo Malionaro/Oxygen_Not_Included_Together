@@ -18,12 +18,14 @@ namespace ONI_Together.Networking.OxySync.Components
         [MyCmpGet]
         private Facing facing;
 
-        [SyncVar]
+        // Reliable: the game turns a duplicant to its target when work starts, and the tool's direction follows the facing.
+        // A lost facing left the duplicant mirrored on a client, working the other way, until it turned again.
+        [SyncVar(SendMode = 9)]
         private bool _netFlipX;
-        [SyncVar]
+        [SyncVar(SendMode = 9)]
         private bool _netFlipY;
 
-        [SyncVar(Hook = nameof(OnNavTypeChanged))]
+        [SyncVar(Hook = nameof(OnNavTypeChanged), SendMode = 9)]
         private NavType _netNavType;
 
         // A duplicant's animation, sampled in the same frame as its position so both arrive with one timestamp:
@@ -124,7 +126,10 @@ namespace ONI_Together.Networking.OxySync.Components
             {
                 //MarkAllDirty();
                 MarkSyncVarAsDirty(NetPositionHash);
-                // Also the animation: sent only when it changes, a client that joined later would never get it
+                // Also what is shown: sent only when it changes, a client that joined later or lost a packet would never get it
+                MarkSyncVarAsDirty(FlipXHash);
+                MarkSyncVarAsDirty(FlipYHash);
+                MarkSyncVarAsDirty(NavTypeHash);
                 if (_isMinion)
                     MarkSyncVarAsDirty(AnimHash);
                 _lastHeartbeatTime = Time.unscaledTime;
@@ -209,7 +214,7 @@ namespace ONI_Together.Networking.OxySync.Components
             }
             else if (change.Field == NavTypeHash)
             {
-                if (navigator != null && change.NavType != NavType.NumNavTypes)
+                if (navigator != null && change.NavType != NavType.NumNavTypes && navigator.CurrentNavType != change.NavType)
                     navigator.SetCurrentNavType(change.NavType);
             }
             else if (_isMinion && kbac != null)
