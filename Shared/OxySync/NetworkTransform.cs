@@ -174,6 +174,19 @@ namespace Shared.OxySync
 
             _lastHostTimestamp = hostTimestamp;
 
+            // The host only sends while something moves. After a pause the old position held until just before this one;
+            // without it the pause is spread over the next move, like a duplicant drifting up a step while it climbs it.
+            if (_snapshots.Count > 0)
+            {
+                var held = _snapshots[_snapshots.Count - 1];
+                long stepMs = Math.Max(1L, (long)(SyncInterval * 1000));
+                if (adjustedTimestamp - held.timestamp > stepMs * 2)
+                {
+                    held.timestamp = adjustedTimestamp - stepMs;
+                    _snapshots.Add(held);
+                }
+            }
+
             _snapshots.Add(new SnapshotEntry
             {
                 timestamp = adjustedTimestamp,
