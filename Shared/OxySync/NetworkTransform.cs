@@ -37,6 +37,10 @@ namespace Shared.OxySync
         public float lerpSpeed = 20f;
 
         public bool useSnapshotInterpolation;
+
+        // Moves of half a cell or more between two snapshots happen at once instead of gliding: the game moves a
+        // duplicant up a step or onto a ladder in whole cells while its animation shows the way.
+        public bool holdCellJumps;
         public double bufferTimeMultiplier = 2.5;
 
         private struct SnapshotEntry
@@ -94,6 +98,12 @@ namespace Shared.OxySync
         private static long GetLocalTimeMs() => (long)(System.Diagnostics.Stopwatch.GetTimestamp() * StopwatchTicksToMs);
 
         public static double NowMs => GetLocalTimeMs();
+
+        // The moment of the host's timeline the client shows right now
+        protected long PlaybackTimeMs => GetLocalTimeMs() - CurrentBufferMs;
+
+        // A host timestamp on that timeline, so other changes play at the same moment as the position. Unknown: at once.
+        protected long ToLocalTimeline(long hostTimestamp) => _hasClockOffset && hostTimestamp > 0 ? hostTimestamp + (long)_clockOffsetMs : long.MinValue;
 
         // Minimum 150ms buffer + adaptive jitter margin (up to 280ms) prevents buffer underruns
         // at 30 Hz (0.033s) when Steam P2P relay jitter spikes.
@@ -180,9 +190,12 @@ namespace Shared.OxySync
             {
                 var held = _snapshots[_snapshots.Count - 1];
                 long stepMs = Math.Max(1L, (long)(SyncInterval * 1000));
-                if (adjustedTimestamp - held.timestamp > stepMs * 2)
+                long until = holdCellJumps && (_netPosition - held.position).sqrMagnitude >= 0.25f ? adjustedTimestamp - 1
+                    : adjustedTimestamp - held.timestamp > stepMs * 2 ? adjustedTimestamp - stepMs
+                    : long.MinValue;
+                if (until > held.timestamp)
                 {
-                    held.timestamp = adjustedTimestamp - stepMs;
+                    held.timestamp = until;
                     _snapshots.Add(held);
                 }
             }
