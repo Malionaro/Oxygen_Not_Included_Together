@@ -85,6 +85,7 @@ namespace ONI_Together
 				go.AddComponent<PlantLifecycleSyncer>();
 				go.AddComponent<ConduitFlowSyncer>();
 				go.AddComponent<AnimSyncCoordinator>();
+				go.AddComponent<ClientPlayback>();
 				go.AddComponent<AnimResyncRequester>();
 				go.AddComponent<BulkPacketMonitor>();
 				go.AddComponent<LogicStateSyncer>();

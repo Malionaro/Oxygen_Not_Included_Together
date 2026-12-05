@@ -93,6 +93,21 @@ namespace Shared.OxySync
         private static readonly double StopwatchTicksToMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         private static long GetLocalTimeMs() => (long)(System.Diagnostics.Stopwatch.GetTimestamp() * StopwatchTicksToMs);
 
+        public static double NowMs => GetLocalTimeMs();
+
+        // Minimum 150ms buffer + adaptive jitter margin (up to 280ms) prevents buffer underruns
+        // at 30 Hz (0.033s) when Steam P2P relay jitter spikes.
+        private long CurrentBufferMs => Math.Max(150L, (long)(SyncInterval * bufferTimeMultiplier * 1000)) + (long)_jitterEstimateMs;
+
+        // When something the host stamped at hostTimestamp shows here, in step with this transform's position. Now if not known yet.
+        public double LocalPlayTimeMs(long hostTimestamp) => _hasClockOffset && hostTimestamp > 0 ? hostTimestamp + _clockOffsetMs + CurrentBufferMs : GetLocalTimeMs();
+
+        // The same for objects without a transform of their own, like doors, taken from the last duplicant that moved
+        private static bool _hasSharedClock;
+        private static double _sharedOffsetMs, _sharedBufferMs;
+
+        public static double SharedPlayTimeMs(long hostTimestamp) => _hasSharedClock && hostTimestamp > 0 ? hostTimestamp + _sharedOffsetMs + _sharedBufferMs : GetLocalTimeMs();
+
         protected void ResetSnapshots(Vector3 position, Quaternion rotation, Vector3 scale)
         {
             _snapshots?.Clear();
@@ -135,6 +150,9 @@ namespace Shared.OxySync
             }
 
             long adjustedTimestamp = hostTimestamp + (long)_clockOffsetMs;
+            _hasSharedClock = true;
+            _sharedOffsetMs = _clockOffsetMs;
+            _sharedBufferMs = CurrentBufferMs;
 
             if (_snapshots.Count > 0)
             {
@@ -240,7 +258,7 @@ namespace Shared.OxySync
                 {
                     ApplyTargetPosition(desired);
                 }
-                else if (interpolatePosition)
+                else if (interpolatePosition && !useSnapshotInterpolation)
                 {
                     // Frame-rate independent exponential smoothing eliminates micro-stutter
                     // when unreliable position snapshots arrive with jitter or a dropped packet.
@@ -333,11 +351,7 @@ namespace Shared.OxySync
                 return;
             }
 
-            // Minimum 150ms buffer + adaptive jitter margin (up to 280ms) prevents buffer underruns
-            // at 30 Hz (0.033s) when Steam P2P relay jitter spikes.
-            long baseBufferMs = Math.Max(150L, (long)(SyncInterval * bufferTimeMultiplier * 1000));
-            long bufferMs = baseBufferMs + (long)_jitterEstimateMs;
-            long playbackTime = now - bufferMs;
+            long playbackTime = now - CurrentBufferMs;
 
             int index = -1;
             for (int i = 0; i < _snapshots.Count - 1; i++)

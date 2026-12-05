@@ -33,6 +33,12 @@ namespace ONI_Together.Networking.OxySync.Components
 
         private bool _isMinion;
 
+        // Facing and way of moving as shown, they change when the position catches up with the host's moment
+        private bool _shownFlipX, _shownFlipY;
+        private static readonly int FlipXHash = nameof(_netFlipX).GetHashCode();
+        private static readonly int FlipYHash = nameof(_netFlipY).GetHashCode();
+        private static readonly int NavTypeHash = nameof(_netNavType).GetHashCode();
+
         public override void OnSpawn()
         {
             _isMinion = TryGetComponent<MinionIdentity>(out _);
@@ -51,6 +57,8 @@ namespace ONI_Together.Networking.OxySync.Components
             _lastHeartbeatTime = Time.unscaledTime;
             _lastSyncReceivedTime = Time.unscaledTime;
             _lastPosition = transform.position;
+            _shownFlipX = kbac != null && kbac.FlipX;
+            _shownFlipY = kbac != null && kbac.FlipY;
         }
 
         [Server]
@@ -91,6 +99,21 @@ namespace ONI_Together.Networking.OxySync.Components
         {
             base.ApplySyncVar(fieldHash, value, timestamp);
             _lastSyncReceivedTime = Time.unscaledTime;
+
+            if (fieldHash == FlipXHash || fieldHash == FlipYHash)
+            {
+                bool flipX = _netFlipX, flipY = _netFlipY;
+                ClientPlayback.Run(NetId, timestamp, this, () => (_shownFlipX, _shownFlipY) = (flipX, flipY));
+            }
+            else if (fieldHash == NavTypeHash)
+            {
+                NavType navType = _netNavType;
+                ClientPlayback.Run(NetId, timestamp, this, () =>
+                {
+                    if (navigator != null && navType != NavType.NumNavTypes)
+                        navigator.SetCurrentNavType(navType);
+                });
+            }
         }
 
         [Client]
@@ -100,12 +123,12 @@ namespace ONI_Together.Networking.OxySync.Components
 
             if (facing != null)
             {
-                facing.SetFacing(_netFlipX);
+                facing.SetFacing(_shownFlipX);
             }
             if (kbac != null)
             {
-                kbac.FlipX = _netFlipX;
-                kbac.FlipY = _netFlipY;
+                kbac.FlipX = _shownFlipX;
+                kbac.FlipY = _shownFlipY;
             }
         }
 
@@ -137,6 +160,7 @@ namespace ONI_Together.Networking.OxySync.Components
             _netFlipX = flipX;
             _netFlipY = flipY;
             _netNavType = navType;
+            (_shownFlipX, _shownFlipY) = (flipX, flipY);
             ResetSnapshots(position, _netRotation, _netScale);
 
             transform.SetPosition(position);
@@ -157,10 +181,9 @@ namespace ONI_Together.Networking.OxySync.Components
             _lastRequestTime = Time.unscaledTime;
         }
 
+        // Applied in ApplySyncVar at the moment the position reaches it, not when it arrives
         private void OnNavTypeChanged(NavType old, NavType current)
         {
-            if (navigator != null)
-                navigator.SetCurrentNavType(current);
         }
     }
 }

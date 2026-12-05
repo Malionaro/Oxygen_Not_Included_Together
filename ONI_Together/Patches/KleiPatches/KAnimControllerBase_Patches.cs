@@ -50,10 +50,14 @@ namespace ONI_Together.Patches.KleiPatches
 			if (__instance.gameObject.IsNullOrDestroyed() || !__instance.gameObject.TryGetComponent<KPrefabID>(out var id))
 				return;
 
-			if (!id.HasTag(GameTags.BaseMinion) && !id.HasTag(GameTags.Creature)) // Allow BaseMinion and Creature
+			// Doors too: the slow building sync made them open after a duplicant had walked through
+			bool door = __instance.GetComponent<Door>() != null;
+			if (!id.HasTag(GameTags.BaseMinion) && !id.HasTag(GameTags.Creature) && !door) // Allow BaseMinion, Creature and doors
 				return;
 
 			int netId = __instance.GetNetId();
+			if (netId == 0 && door)
+				return;
 			if(netId == 0)
 			{
 				DebugConsole.LogWarning("no netId found on " + __instance.GetProperName());
