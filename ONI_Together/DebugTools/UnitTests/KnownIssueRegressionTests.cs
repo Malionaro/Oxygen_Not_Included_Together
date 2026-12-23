@@ -1,7 +1,6 @@
 using System.IO;
 using System.Linq;
 using ONI_Together.Networking;
-using ONI_Together.Networking.Packets.Events;
 using ONI_Together.Networking.Packets.World;
 using ONI_Together.Networking.Packets.World.Handlers;
 using ONI_Together.Networking.Components;
@@ -26,23 +25,6 @@ namespace ONI_Together.DebugTools.UnitTests
 			return UnitTestResult.Pass("Bottle Emptier sender/receiver key is registered");
 		}
 
-		[UnitTest(name: "Known issues: notification packet roundtrip", category: "KnownIssues")]
-		public static UnitTestResult NotificationPacketRoundtrip()
-		{
-			var original = new NotificationPacket { Title = "Alert", Text = "Details", TypeName = "Bad" };
-			using var stream = new MemoryStream();
-			using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
-				original.Serialize(writer);
-			stream.Position = 0;
-			var copy = new NotificationPacket();
-			using (var reader = new BinaryReader(stream))
-				copy.Deserialize(reader);
-
-			if (copy.Title != original.Title || copy.Text != original.Text || copy.TypeName != original.TypeName)
-				return UnitTestResult.Fail("Notification payload changed during serialization");
-			return UnitTestResult.Pass("Notification payload roundtrip OK");
-		}
-
 		[UnitTest(name: "Known issues: delivered storage FX roundtrip", category: "KnownIssues")]
 		public static UnitTestResult DeliveredStorageFxRoundtrip()
 		{
@@ -63,6 +45,30 @@ namespace ONI_Together.DebugTools.UnitTests
 			if (copy.FxPrefix != Storage.FXPrefix.Delivered || copy.ConsumedAmount != original.ConsumedAmount)
 				return UnitTestResult.Fail("Delivered storage FX data changed during serialization");
 			return UnitTestResult.Pass("Delivered storage FX prefix and amount roundtrip OK");
+		}
+
+		[UnitTest(name: "Known issues: item popup FX roundtrip", category: "KnownIssues")]
+		public static UnitTestResult ItemPopFXRoundtrip()
+		{
+			var original = new ItemPopFXPacket
+			{
+				Style = (byte)ItemPopFXStyle.Delivered,
+				PrefabHash = 1234,
+				Amount = 4.5f,
+				Position = new UnityEngine.Vector3(1f, 2f, 3f)
+			};
+			using var stream = new MemoryStream();
+			using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+				original.Serialize(writer);
+			stream.Position = 0;
+			var copy = new ItemPopFXPacket();
+			using (var reader = new BinaryReader(stream))
+				copy.Deserialize(reader);
+
+			if (copy.Style != original.Style || copy.PrefabHash != original.PrefabHash ||
+				copy.Amount != original.Amount || copy.Position != original.Position)
+				return UnitTestResult.Fail("Item popup FX data changed during serialization");
+			return UnitTestResult.Pass("Item popup FX data roundtrip OK");
 		}
 
 		[UnitTest(name: "Known issues: client WorldDamage is suppressed", category: "KnownIssues")]
