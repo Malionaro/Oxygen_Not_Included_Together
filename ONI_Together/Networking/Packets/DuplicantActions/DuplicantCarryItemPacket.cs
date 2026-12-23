@@ -118,7 +118,17 @@ namespace ONI_Together.Networking.Packets.DuplicantActions
 			}
 
 			//DebugConsole.Log($"[DuplicantCarryItemPacket] Carry proxy created: {proxyName}");
-			ShowPopFX(dupeAnim.transform);
+			// If a dupe picked up a wrangled living critter, hide the real critter on clients
+			// while the carry proxy is shown on the dupe's back (instead of destroying it).
+			if (PickupableNetId != 0 &&
+				NetworkIdentityRegistry.TryGet(PickupableNetId, out var carriedIdentity) &&
+				carriedIdentity != null &&
+				IsLivingCritter(carriedIdentity.gameObject))
+			{
+				if (carriedIdentity.TryGetComponent<Baggable>(out var baggable) && baggable != null)
+					baggable.SetVisible(false);
+				carriedIdentity.gameObject.SetActive(false);
+			}
 		}
 
 		private static KAnimFile ResolveAnim(string name)
@@ -156,6 +166,23 @@ namespace ONI_Together.Networking.Packets.DuplicantActions
 			// If PickupableNetId is 0 (unknown item), clean up any proxy on this dupe
 			if (PickupableNetId == 0)
 				CleanupExistingProxy(netIdentity.transform);
+
+			// Restore a carried living critter right at the dupe's position when put down/delivered.
+			if (PickupableNetId != 0 &&
+				NetworkIdentityRegistry.TryGet(PickupableNetId, out var carriedIdentity) &&
+				carriedIdentity != null &&
+				IsLivingCritter(carriedIdentity.gameObject))
+			{
+				carriedIdentity.gameObject.SetActive(true);
+				carriedIdentity.transform.SetPosition(netIdentity.transform.position);
+				if (carriedIdentity.TryGetComponent<Baggable>(out var baggable) && baggable != null)
+					baggable.SetVisible(true);
+			}
+		}
+
+		private static bool IsLivingCritter(GameObject go)
+		{
+			return go != null && (go.TryGetComponent<CreatureBrain>(out _) || go.TryGetComponent<Baggable>(out _));
 		}
 
 		private static void CleanupExistingProxy(Transform dupeTransform)
@@ -166,28 +193,6 @@ namespace ONI_Together.Networking.Packets.DuplicantActions
 				if (child.name.EndsWith(PROXY_NAME_SUFFIX))
 					Object.Destroy(child.gameObject);
 			}
-		}
-
-		private void ShowPopFX(Transform target)
-		{
-			if (PopFXManager.Instance == null || ItemPrefabHash == 0)
-				return;
-
-			var prefab = Assets.GetPrefab(new Tag(ItemPrefabHash));
-			if (prefab == null)
-				return;
-
-			string text = string.Format(
-				global::STRINGS.UI.PICKEDUP,
-				GameUtil.GetFormattedMass(1),
-				prefab.GetProperName());
-
-			PopFXManager.Instance.SpawnFX(
-				Def.GetUISprite(prefab).first,
-				PopFXManager.Instance.sprite_Negative,
-				text,
-				target,
-				Vector3.zero);
 		}
 	}
 }
