@@ -61,6 +61,13 @@ namespace ONI_Together.Networking.Packets.World.Handlers
 			"SuitMarkerTraversal".GetHashCode(),
 			// FlatTagFilterable (meteor type selection)
 			"FlatTagFilter".GetHashCode(),
+			// Gantry switch state (sender exists in SpaceBuildingPatches; SM needs SetSwitchState, decomp Gantry.Toggle)
+			"GantryToggle".GetHashCode(),
+			// Logic broadcast receiver channel (broadcaster NetId in SliderIndex, -1 = none)
+			"BroadcastChannel".GetHashCode(),
+			// LogicClusterLocationSensor config (StringValue "r,q,enabled" / Value for space toggle)
+			"ClusterLocSensor".GetHashCode(),
+			"ClusterLocSpaceEnabled".GetHashCode(),
 		};
 
 		public int[] SupportedConfigHashes => _hashes;
@@ -334,6 +341,57 @@ namespace ONI_Together.Networking.Packets.World.Handlers
 					//DebugConsole.Log($"[MiscBuildingHandler] SuitMarker clearance=Always on {go.name}");
 				}
 				return true;
+			}
+
+			// Gantry (decomp Gantry.Toggle -> base.Toggle + smi.SetSwitchState; the sender
+			// in SpaceBuildingPatches previously had no registered handler)
+			if (hash == "GantryToggle".GetHashCode())
+			{
+				var gantry = go.GetComponent<Gantry>();
+				if (gantry != null)
+				{
+					bool on = packet.Value > 0.5f;
+					gantry.SetState(on);
+					var gantrySmi = gantry.GetSMI<Gantry.Instance>();
+					if (gantrySmi != null)
+						gantrySmi.SetSwitchState(on);
+					return true;
+				}
+			}
+
+			// LogicBroadcastReceiver channel (decomp LogicBroadcastReceiver.SetChannel)
+			if (hash == "BroadcastChannel".GetHashCode())
+			{
+				var receiver = go.GetComponent<LogicBroadcastReceiver>();
+				if (receiver != null)
+				{
+					int channelNetId = packet.SliderIndex;
+					LogicBroadcaster target = null;
+					if (channelNetId != -1 && NetworkIdentityRegistry.TryGet(channelNetId, out var channelIdentity) && channelIdentity != null)
+						target = channelIdentity.gameObject.GetComponent<LogicBroadcaster>();
+					receiver.SetChannel(target);
+					return true;
+				}
+			}
+
+			// LogicClusterLocationSensor config (decomp SetLocationEnabled/SetSpaceEnabled)
+			var clusterSensor = go.GetComponent<LogicClusterLocationSensor>();
+			if (clusterSensor != null)
+			{
+				if (hash == "ClusterLocSensor".GetHashCode() && packet.ConfigType == BuildingConfigType.String && !string.IsNullOrEmpty(packet.StringValue))
+				{
+					var parts = packet.StringValue.Split(',');
+					if (parts.Length == 3 && int.TryParse(parts[0], out int r) && int.TryParse(parts[1], out int q) && int.TryParse(parts[2], out int enabled))
+					{
+						clusterSensor.SetLocationEnabled(new AxialI(r, q), enabled != 0);
+						return true;
+					}
+				}
+				if (hash == "ClusterLocSpaceEnabled".GetHashCode())
+				{
+					clusterSensor.SetSpaceEnabled(packet.Value > 0.5f);
+					return true;
+				}
 			}
 
 			// FlatTagFilterable (meteor type selection, etc.)
